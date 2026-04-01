@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="./public/image/alabama.jpg" alt="Interview Ninja — ML-powered coding interview platform" width="920" />
+  <img src="./public/image/coding-ninja.jpg" alt="Interview Ninja — ML-powered coding interview platform" width="920" />
 </p>
 
 # Interview Ninja
@@ -28,9 +28,9 @@
 
 Interview Ninja is a full-stack [Next.js](https://nextjs.org) app with two roles:
 
-| Role | Experience |
-|------|------------|
-| **Candidate** | Sign in, join **interview sessions**, write code in **Monaco Editor**, submit for **AI feedback** (score, strengths, improvements, complexity notes), and review **history**. |
+| Role          | Experience                                                                                                                                                                                                                       |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Candidate** | Sign in, join **interview sessions**, write code in **Monaco Editor**, submit for **AI feedback** (score, strengths, improvements, complexity notes), and review **history**.                                                    |
 | **Recruiter** | Sign in, create **sessions** with multiple **questions** (prompt, difficulty, expected concepts), inspect **per-session** candidate performance, browse **candidates**, and use a **dashboard** with recent submission activity. |
 
 Authentication, PostgreSQL-backed data, and file storage are provided by **[InsForge](https://insforge.dev)** (BaaS). Code evaluation uses **Anthropic Claude** via the `/api/evaluate` route.
@@ -59,14 +59,14 @@ Authentication, PostgreSQL-backed data, and file storage are provided by **[InsF
 
 ## Tech stack
 
-| Layer | Technology |
-|-------|------------|
-| Framework | **Next.js 16** (App Router) + **React 19** + **TypeScript** |
-| Styling | **Tailwind CSS** v4 |
-| Auth & data | **InsForge** (`@insforge/sdk`) — OAuth, Postgres (PostgREST-style API), storage |
-| AI | **Anthropic** (`@anthropic-ai/sdk`) — Claude (evaluation + fallback heuristics on overload) |
-| Editor | **Monaco Editor** (`@monaco-editor/react`) |
-| UX | **lucide-react**, **date-fns**, **clsx** |
+| Layer       | Technology                                                                                  |
+| ----------- | ------------------------------------------------------------------------------------------- |
+| Framework   | **Next.js 16** (App Router) + **React 19** + **TypeScript**                                 |
+| Styling     | **Tailwind CSS** v4                                                                         |
+| Auth & data | **InsForge** (`@insforge/sdk`) — OAuth, Postgres (PostgREST-style API), storage             |
+| AI          | **Anthropic** (`@anthropic-ai/sdk`) — Claude (evaluation + fallback heuristics on overload) |
+| Editor      | **Monaco Editor** (`@monaco-editor/react`)                                                  |
+| UX          | **lucide-react**, **date-fns**, **clsx**                                                    |
 
 Legacy `supabase/` SQL files in the repo are useful as a **reference schema**; the live app targets **InsForge** — run the equivalent schema and policies on your InsForge project.
 
@@ -114,7 +114,6 @@ InsForge OAuth callback path in this app: **`/auth/callback`** (configure in Ins
 
 1. Apply your **schema** on InsForge (tables align with the intent of `supabase/schema.sql`: `users`, `interview_sessions`, `questions`, `candidate_attempts`, storage bucket for code if used).
 2. **Seed** sample sessions and questions (requires at least one `users` row — sign in once first):
-
    - **`supabase/seed.sql`** — promotes a user to recruiter, inserts three fixed sessions, then inserts all question rows.
    - **`supabase/seed-questions-only.sql`** — questions only; use if sessions already exist.
 
