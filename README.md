@@ -1,197 +1,254 @@
 <p align="center">
-  <img src="./public/image/coding-ninja.jpg" alt="Interview Ninja — ML-powered coding interview platform" width="920" />
+  <img src="./public/image/coding-ninja.jpg" alt="Interview Ninja landing banner" width="920" />
 </p>
 
 # Interview Ninja
 
-**ML-powered coding interview platform** — candidates solve real prompts in the browser with a VS Code–style editor; each submission is scored by AI; recruiters manage sessions, questions, and a live view of candidate activity.
-
----
-
-## Table of contents
-
-- [Overview](#overview)
-- [Features](#features)
-- [Tech stack](#tech-stack)
-- [Architecture notes](#architecture-notes)
-- [Prerequisites](#prerequisites)
-- [Environment variables](#environment-variables)
-- [Database setup](#database-setup)
-- [Run locally](#run-locally)
-- [How evaluation works](#how-evaluation-works)
-- [Project structure](#project-structure)
-- [Deploy](#deploy)
-
----
+Interview Ninja is a full-stack coding interview platform where candidates solve real interview questions in the browser and get instant AI feedback, while recruiters create sessions and review performance from a dedicated dashboard.
 
 ## Overview
 
-Interview Ninja is a full-stack [Next.js](https://nextjs.org) app with two roles:
+The app supports two roles:
 
-| Role          | Experience                                                                                                                                                                                                                       |
-| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Candidate** | Sign in, join **interview sessions**, write code in **Monaco Editor**, submit for **AI feedback** (score, strengths, improvements, complexity notes), and review **history**.                                                    |
-| **Recruiter** | Sign in, create **sessions** with multiple **questions** (prompt, difficulty, expected concepts), inspect **per-session** candidate performance, browse **candidates**, and use a **dashboard** with recent submission activity. |
+| Role | Experience |
+| --- | --- |
+| Candidate | Sign in, open interview sessions, solve coding prompts in Monaco Editor, submit answers, and review feedback history. |
+| Recruiter | Create interview sessions, add multiple questions, review candidate attempts, and monitor recent activity. |
 
-Authentication, PostgreSQL-backed data, and file storage are provided by **[InsForge](https://insforge.dev)** (BaaS). Code evaluation uses **Anthropic Claude** via the `/api/evaluate` route.
+Core capabilities:
 
----
-
-## Features
-
-### Candidates
-
-- Google OAuth sign-in (InsForge)
-- Dashboard: available sessions, recent submissions, aggregate stats
-- Session runner: multi-question flow with Monaco, multiple languages
-- AI evaluation per submission (structured JSON feedback + numeric score)
-- History of past attempts and scores
-
-### Recruiters
-
-- Google OAuth sign-in
-- Create sessions with **title**, **description**, and **N coding questions** each with difficulty (`easy` / `medium` / `hard`) and **expected concepts** (comma-separated tags used to steer the model)
-- Sessions list and **session detail** with questions and candidate breakdowns
-- **Candidates** view aggregated across sessions
-- Dashboard with **live-style feed** of recent attempts (loaded with the dashboard; extend with realtime if your backend supports it)
-
----
+- Google OAuth sign-in through InsForge
+- Role-based candidate and recruiter experiences
+- Browser-based coding workspace powered by Monaco Editor
+- AI scoring with summary, strengths, improvements, and complexity analysis
+- Persistent session, question, and submission history
 
 ## Tech stack
 
-| Layer       | Technology                                                                                  |
-| ----------- | ------------------------------------------------------------------------------------------- |
-| Framework   | **Next.js 16** (App Router) + **React 19** + **TypeScript**                                 |
-| Styling     | **Tailwind CSS** v4                                                                         |
-| Auth & data | **InsForge** (`@insforge/sdk`) — OAuth, Postgres (PostgREST-style API), storage             |
-| AI          | **Anthropic** (`@anthropic-ai/sdk`) — Claude (evaluation + fallback heuristics on overload) |
-| Editor      | **Monaco Editor** (`@monaco-editor/react`)                                                  |
-| UX          | **lucide-react**, **date-fns**, **clsx**                                                    |
+| Layer | Tools |
+| --- | --- |
+| Frontend | Next.js 16, React 19, TypeScript |
+| Styling | Tailwind CSS v4 |
+| Auth and backend services | InsForge SDK |
+| Code editor | Monaco Editor |
+| AI evaluation | Anthropic Claude via `POST /api/evaluate` |
+| UI utilities | `lucide-react`, `clsx`, `date-fns` |
 
-Legacy `supabase/` SQL files in the repo are useful as a **reference schema**; the live app targets **InsForge** — run the equivalent schema and policies on your InsForge project.
+## How the app works
 
----
+### Candidate flow
+
+1. Sign in with Google.
+2. Open an interview session from the dashboard.
+3. Solve prompts in the embedded editor.
+4. Submit code for evaluation.
+5. Receive a score, written feedback, and complexity notes.
+6. Revisit previous attempts from the history page.
+
+### Recruiter flow
+
+1. Sign in with Google.
+2. Create a session with a title, description, and one or more questions.
+3. Set question difficulty and expected concepts.
+4. Review candidate progress, attempts, and aggregate activity from recruiter pages.
 
 ## Architecture notes
 
-- **Client-side auth guard** — InsForge session cookies are bound to the API origin; server components do not receive the same session as the browser. Protected routes use a client **`AuthGuard`** that calls `insforge.auth.getCurrentUser()` and loads the `users` profile before rendering sidebars and pages.
-- **Evaluate API** — The browser sends `Authorization: Bearer <access token>` to `POST /api/evaluate`; the route builds an InsForge client with `edgeFunctionToken` + `isServerMode: true` to verify the user matches the `candidateId` in the body, then runs Claude and persists to Postgres + storage.
+- Auth is handled client-side with the InsForge SDK.
+- Protected routes use `AuthGuard` to restore the current user and load the matching `users` profile row.
+- The OAuth callback waits for InsForge to finish exchanging the temporary login code before routing the user onward.
+- `POST /api/evaluate` verifies that the submission belongs to the authenticated candidate before scoring.
+- Submission results are written to `candidate_attempts`, and source code may also be uploaded to storage.
+- If Claude is temporarily overloaded, the API falls back to a lightweight heuristic scorer so the flow remains usable.
 
----
+## Data model
 
-## Prerequisites
+Main tables used by the app:
 
-- **Node.js** 20+ (recommended)
-- **npm** (or pnpm/yarn)
-- An **[InsForge](https://insforge.dev)** project with Google OAuth configured and your app URL / callback allowed
-- An **Anthropic** API key for evaluations
+- `users`: user profile and role (`candidate` or `recruiter`)
+- `interview_sessions`: recruiter-created interview sessions
+- `questions`: prompts attached to a session
+- `candidate_attempts`: submitted code, score, and structured feedback
 
----
+Reference SQL lives in:
 
-## Environment variables
-
-Create `.env.local` in the project root (never commit secrets):
-
-```bash
-# InsForge — from your InsForge project dashboard
-NEXT_PUBLIC_INSFORGE_URL=https://YOUR_PROJECT.us-east.insforge.app
-NEXT_PUBLIC_INSFORGE_ANON_KEY=your_anon_jwt
-
-# Claude — https://console.anthropic.com
-ANTHROPIC_API_KEY=sk-ant-api03-...
-# Optional alias used by the evaluate route:
-# CLAUDE_API_KEY=...
-
-# Used for OAuth redirect URLs in some flows
-NEXT_PUBLIC_APP_URL=http://localhost:3000
-```
-
-InsForge OAuth callback path in this app: **`/auth/callback`** (configure in InsForge + Google Cloud OAuth redirect URIs).
-
----
-
-## Database setup
-
-1. Apply your **schema** on InsForge (tables align with the intent of `supabase/schema.sql`: `users`, `interview_sessions`, `questions`, `candidate_attempts`, storage bucket for code if used).
-2. **Seed** sample sessions and questions (requires at least one `users` row — sign in once first):
-   - **`supabase/seed.sql`** — promotes a user to recruiter, inserts three fixed sessions, then inserts all question rows.
-   - **`supabase/seed-questions-only.sql`** — questions only; use if sessions already exist.
-
-See comments inside those files for UUID / `recruiter_id` handling (InsForge may use `text` ids — casts are documented in `seed.sql`).
-
----
-
-## Run locally
-
-```bash
-npm install
-npm run dev
-```
-
-Open **[http://localhost:3000](http://localhost:3000)**.
-
-```bash
-npm run build   # production build
-npm run start   # run production server
-npm run lint    # eslint
-```
-
----
-
-## How evaluation works
-
-1. Candidate submits code from **`InterviewClient`**.
-2. Client calls **`POST /api/evaluate`** with question metadata, code, language, session/candidate IDs, and **`Authorization`** from the InsForge client.
-3. Route validates the token → user id must match **`candidateId`**.
-4. **Claude** returns strict JSON: score, summary, strengths, improvements, time/space complexity (with retries on rate limits / overload).
-5. Optional upload to InsForge **storage**; **upsert** into **`candidate_attempts`**.
-
-If `ANTHROPIC_API_KEY` is missing, the route returns **500** with a clear error.
-
----
+- [`supabase/schema.sql`](./supabase/schema.sql)
+- [`supabase/seed.sql`](./supabase/seed.sql)
+- [`supabase/seed-questions-only.sql`](./supabase/seed-questions-only.sql)
 
 ## Project structure
 
+```text
+.
+|-- src/
+|   |-- app/
+|   |   |-- api/evaluate/route.ts        # Submission evaluation and persistence
+|   |   |-- auth/                        # Login, signup, and OAuth callback
+|   |   |-- candidate/                   # Candidate dashboard, sessions, history
+|   |   |-- recruiter/                   # Recruiter dashboard, sessions, candidates
+|   |   `-- page.tsx                     # Landing page
+|   |-- components/
+|   |   |-- auth/AuthGuard.tsx           # Client-side route protection
+|   |   |-- candidate/InterviewClient.tsx
+|   |   |-- recruiter/CreateSessionForm.tsx
+|   |   `-- ui/                          # Shared UI pieces
+|   |-- lib/
+|   |   |-- auth-storage.ts              # Lightweight auth restoration hint
+|   |   `-- insforge.ts                  # Shared InsForge client
+|   `-- types/database.ts                # App-level database types
+|-- public/
+|   `-- image/coding-ninja.jpg
+|-- supabase/                            # Reference schema and seed SQL
+|-- .env.example
+`-- README.md
 ```
-src/
-├── app/
-│   ├── page.tsx                    # Landing
-│   ├── auth/login|signup|callback  # OAuth entry + callback handling
-│   ├── candidate/                  # Dashboard, sessions list, session runner, history
-│   ├── recruiter/                  # Dashboard, sessions CRUD, candidates
-│   └── api/evaluate/route.ts       # AI evaluation + persistence
-├── components/
-│   ├── auth/AuthGuard.tsx          # Client route protection + profile
-│   ├── ui/                         # Sidebar, Badge, …
-│   ├── candidate/InterviewClient.tsx
-│   └── recruiter/                  # CreateSessionForm, LiveFeed, …
-├── lib/
-│   ├── insforge.ts                 # Browser InsForge singleton
-│   └── auth-storage.ts             # Optional localStorage hint after login
-├── types/database.ts
-public/
-└── image/alabama.jpg               # README / marketing banner asset
-supabase/
-├── schema.sql                      # Reference PostgreSQL schema
-├── seed.sql                        # Full seed (sessions + questions)
-└── seed-questions-only.sql         # Questions only
+
+## Getting started
+
+### Prerequisites
+
+- Node.js 20 or newer
+- npm
+- An InsForge project
+- Google OAuth configured in InsForge
+- An Anthropic API key
+
+### 1. Install dependencies
+
+```bash
+npm install
 ```
 
----
+### 2. Configure environment variables
 
-## Deploy
+Copy `.env.example` to `.env.local` and fill in real values:
 
-Example: **[Vercel](https://vercel.com)**
+```bash
+NEXT_PUBLIC_INSFORGE_URL=https://your-app.region.insforge.app
+NEXT_PUBLIC_INSFORGE_ANON_KEY=your_insforge_anon_key_here
+NEXT_PUBLIC_APP_URL=http://localhost:3000
+ANTHROPIC_API_KEY=your_anthropic_api_key_here
+```
 
-1. Connect the repo and set all **`NEXT_PUBLIC_*`** and **`ANTHROPIC_API_KEY`** (and InsForge callback URLs) in the project **Environment** settings.
-2. Deploy; ensure production URL is allowed in **Google OAuth** and **InsForge** redirect settings.
+Optional alias:
+
+```bash
+CLAUDE_API_KEY=your_anthropic_api_key_here
+```
+
+### 3. Configure OAuth
+
+This app expects the callback route:
+
+```text
+/auth/callback
+```
+
+For local development, make sure this redirect is allowed in both InsForge and Google OAuth:
+
+```text
+http://localhost:3000/auth/callback
+```
+
+### 4. Set up the database
+
+1. Apply the schema from `supabase/schema.sql`.
+2. Sign in once so a user row can exist.
+3. Seed example data if needed.
+
+```text
+supabase/seed.sql
+supabase/seed-questions-only.sql
+```
+
+The seed files include comments for adapting recruiter IDs and types if your backend setup differs.
+
+### 5. Run the app
+
+```bash
+npm run dev
+```
+
+Open:
+
+```text
+http://localhost:3000
+```
+
+## Available scripts
+
+```bash
+npm run dev
+npm run build
+npm run start
+npm run lint
+```
+
+## AI evaluation flow
+
+When a candidate submits code:
+
+1. The client sends the candidate ID, session ID, question ID, code, language, prompt, and expected concepts to `/api/evaluate`.
+2. The request includes the current InsForge access token in the `Authorization` header.
+3. The API verifies that the authenticated user matches the submitted `candidateId`.
+4. Claude returns JSON containing:
+   - `score`
+   - `summary`
+   - `strengths`
+   - `improvements`
+   - `time_complexity`
+   - `space_complexity`
+5. The app persists the submission and feedback in `candidate_attempts`.
+6. If the AI provider is unavailable or overloaded, the route uses a fallback heuristic scorer.
+
+If no Anthropic key is configured, evaluation returns an error.
+
+## Important files
+
+- `src/components/auth/AuthGuard.tsx`: restores auth state and protects role-based pages
+- `src/app/auth/callback/page.tsx`: completes OAuth and creates the user profile row if needed
+- `src/components/candidate/InterviewClient.tsx`: editor, navigation, submission, and feedback UI
+- `src/components/recruiter/CreateSessionForm.tsx`: session and question creation flow
+- `src/app/api/evaluate/route.ts`: auth verification, AI scoring, and persistence
+
+## Deployment
+
+You can deploy the app to Vercel or any Next.js-compatible platform.
+
+Before deploying:
+
+- set the same environment variables in production
+- allow your production domain in InsForge and Google OAuth
+- confirm `/auth/callback` is approved as a redirect
+
+Example:
 
 ```bash
 npx vercel --prod
 ```
 
----
+## Troubleshooting
+
+### Login does not complete
+
+Check that:
+
+- `NEXT_PUBLIC_APP_URL` matches the app origin you are visiting
+- the OAuth callback URL is allowed in both InsForge and Google
+- the `users` table exists in your backend
+
+### Protected pages say the database is not configured
+
+That usually means the schema has not been applied yet, or required tables are missing.
+
+### Evaluation fails
+
+Check that:
+
+- `ANTHROPIC_API_KEY` or `CLAUDE_API_KEY` is set
+- the candidate is authenticated
+- your backend allows inserts and updates on `candidate_attempts`
 
 ## License
 
-Private / unlicensed unless you add a `LICENSE` file.
+This repository does not currently include a license file. Add one before distributing or reusing the project publicly.
